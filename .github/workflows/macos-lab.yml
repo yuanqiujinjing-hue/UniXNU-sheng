@@ -129,11 +129,13 @@ jobs:
           fi
           brew install dtc llvm lld llvm@22 lld@22 cmake mtools ninja glslang shaderc spirv-tools bison pkgconf rustup unifdef openssl@3 zstd ipsw
           {
+            echo "$BREW_PREFIX/opt/rustup/bin"
             echo "$HOME/.cargo/bin"
             echo "$BREW_PREFIX/opt/bison/bin"
             echo "$BREW_PREFIX/opt/llvm/bin"
             echo "$BREW_PREFIX/opt/lld/bin"
           } >> "$GITHUB_PATH"
+          export PATH="$BREW_PREFIX/opt/rustup/bin:$HOME/.cargo/bin:$PATH"
           BREW_PREFIX="$BREW_PREFIX" python3 - <<'PYTHON'
           import os
           from pathlib import Path
@@ -147,6 +149,7 @@ jobs:
               output.write('CLANG_BIN=' + str(toolchain) + '/\n')
           PYTHON
           rustup toolchain install 1.98.0 --profile minimal --component rust-src
+          which cargo && cargo +1.98.0 --version
           xcodebuild -version
           xcrun --sdk iphoneos --show-sdk-version
       - name: Identify kernel SDK cache
