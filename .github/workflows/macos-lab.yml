@@ -61,6 +61,38 @@ jobs:
           ref: ${{ inputs.core_ref }}
           path: UniXNU
           submodules: recursive
+      - name: Apply UniXNU PR #361 fixes (rust-pac-rewrite & panic-screen font margin)
+        run: |
+          python3 - <<'PYTHON'
+          from pathlib import Path
+
+          pac = Path('UniXNU/scripts/rust-pac-rewrite.py')
+          text = pac.read_text()
+          old = "if 'OUTLINED_FUNCTION_' in sym_name and 0 <= tracked <= 17:"
+          new = "if 'OUTLINED_FUNCTION_' in sym_name and 0 <= tracked <= 28:"
+          if old in text:
+              pac.write_text(text.replace(old, new, 1))
+              print('Applied rust-pac-rewrite.py x0-x28 outlined_tail_call fix')
+          elif new in text:
+              print('rust-pac-rewrite.py already contains x0-x28 fix')
+          else:
+              raise SystemExit('Unexpected rust-pac-rewrite.py content')
+
+          ps = Path('UniXNU/scripts/xnu-panic-screen.c')
+          pst = ps.read_text()
+          old_put = "  u64 glyph = gFont[c - 32];"
+          new_put = "  if (c > 122) c = '?';\n  u64 glyph = gFont[c - 32];"
+          old_font = '__attribute__((section(".text.z_font"))) const u64 gFont[] = GLYPH_FONT;'
+          new_font = '#pragma clang diagnostic ignored "-Wexcess-initializers"\n__attribute__((section(".text.z_font"))) const u64 gFont[91] = GLYPH_FONT;'
+          if old_font in pst:
+              if "if (c > 122) c = '?';" not in pst:
+                  pst = pst.replace(old_put, new_put, 1)
+              pst = pst.replace(old_font, new_font, 1)
+              ps.write_text(pst)
+              print('Applied xnu-panic-screen.c font size margin fix')
+          else:
+              print('xnu-panic-screen.c already patched or changed')
+          PYTHON
       - name: Check out firmware sources
         uses: actions/checkout@v4
         with:
