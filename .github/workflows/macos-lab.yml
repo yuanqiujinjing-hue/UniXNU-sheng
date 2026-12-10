@@ -153,13 +153,29 @@ jobs:
             df -h /
           fi
       - name: Install build tools
+        env:
+          HOMEBREW_NO_INSTALL_UPGRADE: 1
+          HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK: 1
+          HOMEBREW_NO_INSTALL_CLEANUP: 1
         run: |
           BREW_PREFIX=$(brew --prefix)
           if [ "$BREW_PREFIX" != "/opt/homebrew" ] && [ ! -e /opt/homebrew ]; then
             sudo mkdir -p /opt
             sudo ln -sfn "$BREW_PREFIX" /opt/homebrew
           fi
-          brew install dtc llvm lld llvm@22 lld@22 cmake mtools ninja glslang shaderc spirv-tools bison pkgconf rustup unifdef openssl@3 zstd ipsw
+          # Install only missing formulas using prebuilt bottles; never build cmake/llvm/python from source.
+          for pkg in dtc llvm@22 lld@22 mtools glslang shaderc spirv-tools bison unifdef ipsw cmake ninja pkgconf openssl@3 zstd rustup; do
+            if ! brew list --formula "$pkg" >/dev/null 2>&1; then
+              brew install --force-bottle "$pkg" || brew install "$pkg"
+            fi
+          done
+          # Ensure /opt/homebrew/opt/llvm and lld resolve even when latest `llvm` has no x86_64 bottle yet.
+          if [ ! -d "$BREW_PREFIX/opt/llvm/bin" ]; then
+            ln -sfn "$BREW_PREFIX/opt/llvm@22" "$BREW_PREFIX/opt/llvm"
+          fi
+          if [ ! -d "$BREW_PREFIX/opt/lld/bin" ]; then
+            ln -sfn "$BREW_PREFIX/opt/lld@22" "$BREW_PREFIX/opt/lld"
+          fi
           {
             echo "$BREW_PREFIX/opt/rustup/bin"
             echo "$HOME/.cargo/bin"
@@ -167,7 +183,7 @@ jobs:
             echo "$BREW_PREFIX/opt/llvm/bin"
             echo "$BREW_PREFIX/opt/lld/bin"
           } >> "$GITHUB_PATH"
-          export PATH="$BREW_PREFIX/opt/rustup/bin:$HOME/.cargo/bin:$PATH"
+          export PATH="$BREW_PREFIX/opt/rustup/bin:$HOME/.cargo/bin:$BREW_PREFIX/opt/llvm/bin:$BREW_PREFIX/opt/lld/bin:$PATH"
           BREW_PREFIX="$BREW_PREFIX" python3 - <<'PYTHON'
           import os
           from pathlib import Path
@@ -182,6 +198,7 @@ jobs:
           PYTHON
           rustup toolchain install 1.98.0 --profile minimal --component rust-src
           which cargo && cargo +1.98.0 --version
+          which llvm-as && llvm-as --version
           xcodebuild -version
           xcrun --sdk iphoneos --show-sdk-version
       - name: Identify kernel SDK cache
