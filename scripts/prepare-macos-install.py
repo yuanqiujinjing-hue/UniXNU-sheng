@@ -42,7 +42,7 @@ def main():
                         str(source.disk_image('OS')), str(seed), '--gib',
                         str(ctx.board['payload']['runtime']['data_gib']), '--skip-setup',
                         '--user-stdin', '--auto-login'],
-                       input=json.dumps({'name': 'unixnu', 'password': password}).encode(), check=True)
+                       input=json.dumps({'name': 'Land', 'real_name': 'Land', 'password': password}).encode(), check=True)
         subprocess.run(['sudo', 'chown', str(os.getuid()), str(seed)], check=True)
     policies = ctx.device / 'scripts/policies' / ctx.work.parent.name
     if args.reuse_policies:
