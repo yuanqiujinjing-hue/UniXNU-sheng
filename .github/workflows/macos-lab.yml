@@ -92,6 +92,20 @@ jobs:
               print('Applied xnu-panic-screen.c font size margin fix')
           else:
               print('xnu-panic-screen.c already patched or changed')
+
+          # Expand 4K bootstrap page table pool from 16 pages (6 GiB max) to 34 pages (up to 15 GiB high bank)
+          # so 12 GiB sheng (DarwinBoot dynamic 10 GiB window 0x280000000) does not hit Lbootstrap_tables_exhausted.
+          bt = Path('UniXNU/patches/xnu-12377/native-4k-bootstrap-capacity.patch')
+          btt = bt.read_text()
+          old_bt = '+#define BOOTSTRAP_TABLE_SIZE (ARM_PGBYTES * 16)'
+          new_bt = '+#define BOOTSTRAP_TABLE_SIZE (ARM_PGBYTES * 34)'
+          if old_bt in btt:
+              bt.write_text(btt.replace(old_bt, new_bt, 1))
+              print('Applied native-4k-bootstrap-capacity.patch: BOOTSTRAP_TABLE_SIZE 16 -> 34 pages (12/16 GiB RAM)')
+          elif new_bt in btt:
+              print('native-4k-bootstrap-capacity.patch already at 34 pages')
+          else:
+              raise SystemExit('Unexpected native-4k-bootstrap-capacity.patch content')
           PYTHON
       - name: Check out firmware sources
         uses: actions/checkout@v4
@@ -208,7 +222,7 @@ jobs:
           import hashlib, os, subprocess
           from pathlib import Path
           version = subprocess.check_output(['xcodebuild', '-version']) + subprocess.check_output(['xcrun', '--sdk', 'iphoneos', '--show-sdk-version'])
-          key = 'sheng-macos27-kernel-v1-' + hashlib.sha256(version).hexdigest()[:16]
+          key = 'sheng-macos27-kernel-v2-34pg-' + hashlib.sha256(version).hexdigest()[:16]
           with Path(os.environ['GITHUB_OUTPUT']).open('a') as output:
               output.write('key=' + key + '\n')
           PYTHON
