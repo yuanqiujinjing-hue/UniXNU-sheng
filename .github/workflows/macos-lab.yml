@@ -213,6 +213,8 @@ jobs:
           chmod +x "$PREBUILT_DIR/bin/"*
           LLVM_PREFIX=$(brew --prefix llvm@22)
           LLD_PREFIX=$(brew --prefix lld@22)
+          [ -e /usr/local/opt/llvm ] || sudo ln -s "$LLVM_PREFIX" /usr/local/opt/llvm
+          [ -e /usr/local/opt/lld ] || sudo ln -s "$LLD_PREFIX" /usr/local/opt/lld
           BISON_PREFIX=$(brew --prefix bison)
           RUSTUP_PREFIX=$(brew --prefix rustup)
           export PATH="$PREBUILT_DIR/bin:$RUSTUP_PREFIX/bin:$HOME/.cargo/bin:$BISON_PREFIX/bin:$PATH"
