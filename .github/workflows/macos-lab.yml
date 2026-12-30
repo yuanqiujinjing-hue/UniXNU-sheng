@@ -51,11 +51,12 @@ jobs:
 
   images:
     if: ${{ !inputs.export_build_inputs }}
-    runs-on: macos-26
+    runs-on: macos-26-intel
     timeout-minutes: 360
     env:
       UNIXNU_IPSW_JOBS: 16
       HOMEBREW_NO_AUTO_UPDATE: 1
+      HOMEBREW_NO_INSTALL_UPGRADE: 1
       GITHUB_TOKEN: ${{ github.token }}
       UNIXNU_UNIQUE_CHIP_ID: ${{ secrets.UNIXNU_UNIQUE_CHIP_ID }}
       UNIXNU_LAB_PASSWORD: ${{ secrets.UNIXNU_LAB_PASSWORD }}
@@ -197,12 +198,15 @@ jobs:
 
       - name: Install build tools
         run: |
-          brew install dtc llvm lld cmake mtools ninja bison pkgconf rustup unifdef openssl@3 zstd blacktop/tap/ipsw glslang
-          LLVM_PREFIX=$(brew --prefix llvm)
-          LLD_PREFIX=$(brew --prefix lld)
+          brew install --force-bottle dtc llvm@22 lld@22 cmake mtools ninja bison pkgconf rustup unifdef openssl@3 zstd ipsw glslang
+          LLVM_PREFIX=$(brew --prefix llvm@22)
+          LLD_PREFIX=$(brew --prefix lld@22)
           BISON_PREFIX=$(brew --prefix bison)
+          RUSTUP_PREFIX=$(brew --prefix rustup)
+          export PATH="$RUSTUP_PREFIX/bin:$HOME/.cargo/bin:$BISON_PREFIX/bin:$PATH"
           # Keep Homebrew llvm OFF PATH so Xcode clang compiles XNU/macOS cleanly.
           {
+            echo "$RUSTUP_PREFIX/bin"
             echo "$HOME/.cargo/bin"
             echo "$BISON_PREFIX/bin"
           } >> "$GITHUB_PATH"
@@ -229,6 +233,7 @@ jobs:
           fi
           rustup toolchain install "$RUST_CHANNEL" --profile minimal --component rust-src
           rustup default "$RUST_CHANNEL"
+          rustup target add aarch64-apple-darwin || true
 
       - name: Identify kernel SDK cache
         id: kernel-sdk
@@ -273,6 +278,13 @@ jobs:
           else
             python3 ../device/scripts/prepare-macos-install.py --reuse-policies
           fi
+
+      - name: Pre-extract stock firmware & Touch ID TAs (fixes #387)
+        working-directory: device
+        run: |
+          python3 scripts/download-sheng-firmware.py
+          python3 scripts/extract-sheng-firmware.py --delete-archive
+          ls -la .cache/firmware/qcom/sm8550/sheng/
 
       - name: Build images
         id: build-images
