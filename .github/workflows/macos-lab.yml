@@ -51,11 +51,12 @@ jobs:
 
   images:
     if: ${{ !inputs.export_build_inputs }}
-    runs-on: macos-15
+    runs-on: macos-26-intel
     timeout-minutes: 360
     env:
       UNIXNU_IPSW_JOBS: 16
       HOMEBREW_NO_AUTO_UPDATE: 1
+      HOMEBREW_NO_INSTALL_UPGRADE: 1
       GITHUB_TOKEN: ${{ github.token }}
       UNIXNU_UNIQUE_CHIP_ID: ${{ secrets.UNIXNU_UNIQUE_CHIP_ID }}
       UNIXNU_LAB_PASSWORD: ${{ secrets.UNIXNU_LAB_PASSWORD }}
@@ -197,18 +198,32 @@ jobs:
 
       - name: Install build tools
         run: |
-          brew install dtc llvm lld cmake mtools ninja bison pkgconf rustup unifdef openssl@3 zstd ipsw glslang
-          LLVM_PREFIX=$(brew --prefix llvm)
-          LLD_PREFIX=$(brew --prefix lld)
+          # macos-26-intel already ships llvm@22, cmake, ninja, pkgconf, rustup, openssl@3, zstd.
+          # Install only missing tools with bottles/prebuilt binaries so Homebrew never builds cmake/go/glslang from source.
+          brew install --ignore-dependencies --force-bottle dtc lld@22 bison unifdef
+          brew install --ignore-dependencies mtools
+          PREBUILT_DIR="$(pwd)/prebuilt-tools"
+          mkdir -p "$PREBUILT_DIR/bin" "$PREBUILT_DIR/glslang"
+          curl -fsSL https://github.com/blacktop/ipsw/releases/download/v3.1.764/ipsw_3.1.764_macOS_x86_64.tar.gz \
+            | tar -xz -C "$PREBUILT_DIR/bin" ipsw
+          chmod +x "$PREBUILT_DIR/bin/ipsw"
+          curl -fsSL https://github.com/KhronosGroup/glslang/releases/download/16.7.0/glslang-16.7.0-macos-universal-release.tar.gz \
+            | tar -xz -C "$PREBUILT_DIR/glslang"
+          cp -f "$PREBUILT_DIR/glslang/bin/"* "$PREBUILT_DIR/bin/"
+          chmod +x "$PREBUILT_DIR/bin/"*
+          LLVM_PREFIX=$(brew --prefix llvm@22)
+          LLD_PREFIX=$(brew --prefix lld@22)
           BISON_PREFIX=$(brew --prefix bison)
           RUSTUP_PREFIX=$(brew --prefix rustup)
-          export PATH="$RUSTUP_PREFIX/bin:$HOME/.cargo/bin:$BISON_PREFIX/bin:$PATH"
+          export PATH="$PREBUILT_DIR/bin:$RUSTUP_PREFIX/bin:$HOME/.cargo/bin:$BISON_PREFIX/bin:$PATH"
           # Keep Homebrew llvm OFF PATH so Xcode clang compiles XNU/macOS cleanly.
           {
+            echo "$PREBUILT_DIR/bin"
             echo "$RUSTUP_PREFIX/bin"
             echo "$HOME/.cargo/bin"
             echo "$BISON_PREFIX/bin"
           } >> "$GITHUB_PATH"
+          command -v dtc lld-link mtools mcopy bison unifdef ipsw glslangValidator rustup cmake ninja pkg-config || true
           TOOLCHAIN_DIR="$(pwd)/uefi-toolchain"
           mkdir -p "$TOOLCHAIN_DIR"
           for name in clang llvm-lib llvm-rc llvm-nm llvm-objcopy; do
