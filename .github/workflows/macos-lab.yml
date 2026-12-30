@@ -287,6 +287,35 @@ jobs:
         run: |
           ./unixnu defconfig "$DEFCONFIG" -D ../device --os macos-27
           ./unixnu fetch --os macos-27
+          # Pre-fetch wpa_supplicant with IPv4 + retry + mirrors (avoids w1.fi TLS handshake timeouts)
+          python3 - <<'PY'
+          import hashlib, json, subprocess
+          from pathlib import Path
+          lock = json.loads(Path('../device/drivers/Ath12kWifi/tools/source-lock.json').read_text())['supplicant']
+          deps = Path('../device/drivers/Ath12kWifi/deps')
+          deps.mkdir(parents=True, exist_ok=True)
+          dst = deps / lock['archive']
+          want = lock['sha256']
+          if not (dst.is_file() and hashlib.sha256(dst.read_bytes()).hexdigest() == want):
+              name = lock['archive']
+              urls = [
+                  lock['url'],
+                  lock['url'].replace('https://', 'http://', 1),
+                  f'https://distfiles.gentoo.org/distfiles/{want[:2]}/{name}',
+                  f'https://sources.buildroot.net/wpa_supplicant/{name}',
+                  f'https://ftp.osuosl.org/pub/blfs/conglomeration/wpa_supplicant/{name}',
+              ]
+              part = dst.with_suffix('.part')
+              for u in urls:
+                  print(f'Fetching supplicant from {u} ...', flush=True)
+                  r = subprocess.run(['curl', '-4', '-fL', '--retry', '4', '--retry-delay', '3',
+                                      '--connect-timeout', '20', '--max-time', '90', '-o', str(part), u])
+                  if r.returncode == 0 and part.is_file() and hashlib.sha256(part.read_bytes()).hexdigest() == want:
+                      part.replace(dst)
+                      print(f'Verified {dst} ({want[:12]})', flush=True)
+                      break
+                  part.unlink(missing_ok=True)
+          PY
           if [ '${{ inputs.root_storage }}' = true ]; then
             python3 ../device/scripts/prepare-macos-install.py
           else
