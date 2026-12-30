@@ -229,6 +229,7 @@ jobs:
           for name in clang llvm-lib llvm-rc llvm-nm llvm-objcopy; do
             ln -sf "$LLVM_PREFIX/bin/$name" "$TOOLCHAIN_DIR/$name"
           done
+          ln -sf "$LLVM_PREFIX/bin/llvm-objcopy" "$PREBUILT_DIR/bin/llvm-objcopy"
           ln -sf "$LLD_PREFIX/bin/lld-link" "$TOOLCHAIN_DIR/lld-link"
           echo "CLANG_BIN=$TOOLCHAIN_DIR/" >> "$GITHUB_ENV"
           echo "NATIVE_METAL_DIR=$(pwd)/NativeMetal" >> "$GITHUB_ENV"
